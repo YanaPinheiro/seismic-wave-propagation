@@ -6,78 +6,95 @@ A seismic wave travelling through a layered soil model, simulated with finite di
 
 The gold star is the source. Darker gray means faster rock. Red is positive pressure and blue is negative.
 
-## 📡 Theory
+## 📡 Theory, step by step
 
-A source disturbs the ground and a wave spreads out. When it reaches a layer with a different velocity, part of its energy is **reflected** back and part is **transmitted**, changing direction. Seismic surveys record the reflections to image the subsurface.
+**Think of a pebble thrown into a pond.** Ripples spread in circles. In the ground it is similar: a source (a hammer, a vibrating truck, an explosive) shakes the earth and a wave spreads out.
 
-## 🧮 The math
+**What happens at a boundary?** When the wave meets rock with a different velocity:
 
-### 1. Acoustic wave equation
+- part of it bounces back (**reflection**), like an echo from a wall;
+- part of it keeps going (**transmission**) and may bend (**refraction**), like a straw that looks broken in a glass of water.
+
+**Why does it matter?** We cannot see underground, but we can time the echoes at the surface. The time tells us how far the boundary is, and the strength tells us how much the rock changes.
+
+## 🧮 The math, made friendly
+
+### 1. The wave equation: the rule of the game
 
 $$\frac{\partial^2 p}{\partial t^2} = v^2 \left(\frac{\partial^2 p}{\partial x^2} + \frac{\partial^2 p}{\partial z^2}\right) + s$$
 
-| Symbol | Meaning |
-|---|---|
-| $p$ | pressure (relative units) |
-| $t$ | time (s) |
-| $x$, $z$ | horizontal distance and depth (m) |
-| $v(x,z)$ | wave velocity (m/s) |
-| $s$ | source term |
+**In plain words:** *how fast the pressure accelerates at a point depends on how different it is from its surroundings, multiplied by the velocity squared, plus whatever the source adds.*
 
-### 2. Finite differences
+| Term | What it tells us |
+|---|---|
+| $p$ | pressure: how squeezed the rock is at that point |
+| $\partial^2 p / \partial t^2$ | the "acceleration" of the pressure in time |
+| $\partial^2 p / \partial x^2 + \partial^2 p / \partial z^2$ | how much the point differs from its neighbors (left, right, above, below) |
+| $v(x,z)$ | velocity of the rock: faster rock, faster wave |
+| $s$ | the source: our "pebble" |
+| $t$, $x$, $z$ | time, horizontal distance and depth |
+
+### 2. Finite differences: teaching the computer
+
+A computer cannot handle a continuous Earth, so we cut it into small squares of $h$ = 5 m and move in time steps of $\Delta t$ = 0.7 ms. It works like the frames of a movie:
 
 $$p_{i,j}^{n+1} = 2p_{i,j}^{n} - p_{i,j}^{n-1} + \left(\frac{v_{i,j}\Delta t}{h}\right)^2 L_{i,j}^{n} + s_{i,j}^{n}$$
 
 $$L_{i,j}^{n} = p_{i+1,j}^{n} + p_{i-1,j}^{n} + p_{i,j+1}^{n} + p_{i,j-1}^{n} - 4p_{i,j}^{n}$$
 
-| Symbol | Meaning |
+**In plain words:** *next frame = what we get from the current and previous frames + a push from the neighbors + the source.*
+
+| Term | What it tells us |
 |---|---|
-| $i$, $j$ | grid indices in depth and distance |
-| $n$ | time step |
-| $\Delta t$ | time step size, 0.7 ms |
-| $h$ | grid spacing, 5 m |
-| $L$ | five-point Laplacian (without the division by $h^2$) |
+| $i$, $j$ | which square (depth, distance) |
+| $n-1$, $n$, $n+1$ | previous, current and next frame |
+| $2p^{n} - p^{n-1}$ | inertia: the wave tends to keep moving |
+| $L$ | the four neighbors minus four times the center |
 
-The scheme is second order in time and space. The source amplitude is in relative units.
-
-### 3. Stability and dispersion
-
-For this scheme in 2D, the Courant condition is:
+### 3. Stability: do not skip squares
 
 $$C = \frac{v_{max}\Delta t}{h} \le \frac{1}{\sqrt{2}} \approx 0.71$$
 
-Here $v_{max}$ = 3500 m/s gives $C$ = 0.49, so the simulation is stable. The shortest wavelength at the peak frequency is 90 m, or 18 grid points, which keeps numerical dispersion low.
+$C$ is the **Courant number**: the fraction of a square the fastest wave crosses in one time step. If it is too large, the numbers blow up.
 
-### 4. Ricker source
+**Our case:** $3500 \times 0.0007 / 5 = 0.49$. Stable ✅
+
+We also need enough squares per wavelength, $\lambda = v / f$. The shortest one at the peak frequency is $1800/20 = 90$ m, or **18 squares**, which keeps the wave from distorting (numerical dispersion).
+
+### 4. The Ricker source: our "tap"
 
 $$r(t) = \left(1 - 2a\right)e^{-a}, \qquad a = \pi^2 f^2 (t - t_0)^2$$
 
-| Symbol | Meaning |
+It is a short pulse: one strong peak with a small dip on each side.
+
+| Term | What it tells us |
 |---|---|
-| $f$ | peak frequency, 20 Hz |
-| $t_0$ | delay, $1.2/f$ = 0.06 s |
+| $r(t)$ | source strength at time $t$ |
+| $f$ | peak frequency, 20 Hz. Higher means a shorter pulse and finer detail |
+| $t_0$ | delay of the peak, $1.2/f$ = 0.06 s, so the source starts gently |
+| $a$ | shorthand that measures how far we are from the peak |
 
-### 5. Reflection and refraction
-
-With constant density, at normal incidence:
+### 5. Reflection and refraction: the echoes
 
 $$R = \frac{v_2 - v_1}{v_2 + v_1}, \qquad T = 1 + R$$
 
-Snell's law gives the change of direction:
+$R$ is the reflected fraction of the pressure amplitude and $T$ the transmitted one, for a wave hitting the boundary head-on, with constant density. $v_1$ is the velocity before the boundary and $v_2$ after it.
+
+**Example, first boundary:** $R = (2500-1800)/(2500+1800) \approx 0.16$. The echo has about 16% of the incoming amplitude. $T \approx 1.16$: the transmitted pressure is larger, but energy is still conserved, because energy also depends on the velocity.
+
+**Snell's law** tells how much the wave bends:
 
 $$\frac{\sin\theta_1}{v_1} = \frac{\sin\theta_2}{v_2}$$
 
-| Symbol | Meaning |
-|---|---|
-| $v_1$, $v_2$ | velocity above and below the interface |
-| $R$, $T$ | reflected and transmitted pressure amplitude ratios |
-| $\theta_1$, $\theta_2$ | angles measured from the normal to the interface |
+$\theta_1$ and $\theta_2$ are measured from a line perpendicular to the boundary. Entering faster rock, the wave bends away from that line. At about 46° on the first boundary, the transmitted wave runs along the interface (**critical angle**).
 
-### 6. Absorbing sponge
+### 6. The sponge: hiding the walls
+
+The real Earth does not end where our model ends. To avoid fake echoes, we add a 40-square margin around it that gently absorbs the wave:
 
 $$G(d) = e^{-\left[0.015\,(40 - d)\right]^2}, \quad d < 40$$
 
-The sponge is a 40-point margin added outside the model. $G$ multiplies the wavefield there and $d$ is the distance to the outer edge, in grid points. It weakens artificial reflections but does not remove them completely.
+$G$ is the factor that multiplies the wave in the margin and $d$ is the distance, in squares, to the outer edge. It reduces the fake echoes but does not remove them completely.
 
 ## 🌍 Model
 
@@ -97,7 +114,9 @@ Receivers every 5 m at 100 m depth record the pressure. The dashed lines are the
 
 $$t_{direct} = t_0 + \frac{|X|}{v_1}, \qquad t_{refl} = t_0 + \frac{\sqrt{X^2 + (2H)^2}}{v_1}$$
 
-where $X$ is the source-receiver offset, $H$ = 300 m is the depth of the first interface below the source and $v_1$ = 1800 m/s. The first reflection traces a hyperbola. The second one comes from the folded interface, at about 0.61 s at zero offset.
+where $X$ is the source-receiver offset, $H$ = 300 m is the depth of the first interface below the source and $v_1$ = 1800 m/s. The first reflection traces a hyperbola.
+
+**How to read it:** each column is one receiver and time runs downwards. Farther receivers hear the wave later. At zero offset the first echo travels 600 m (down and up) and arrives at $0.06 + 600/1800 \approx 0.39$ s. The second one comes from the folded interface, at about 0.61 s at zero offset.
 
 ## ▶️ How to run
 
